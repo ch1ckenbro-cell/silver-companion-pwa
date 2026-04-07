@@ -9,11 +9,11 @@ const elderTabs = [
 ];
 
 const familyTabs = [
-  { id: "dashboard", icon: "⌂", label: "首页" },
-  { id: "elder", icon: "老", label: "老人" },
-  { id: "tasks", icon: "项", label: "事项" },
-  { id: "me", icon: "我", label: "我的" },
-  { id: "settings", icon: "设", label: "设定" },
+  { id: "dashboard", icon: "🏠", label: "首页" },
+  { id: "elder", icon: "👵", label: "老人" },
+  { id: "tasks", icon: "📝", label: "事项" },
+  { id: "me", icon: "👤", label: "我的" },
+  { id: "settings", icon: "⚙️", label: "设定" },
 ];
 
 const state = loadState();
@@ -38,6 +38,7 @@ function sampleState() {
       city: "上海",
       neighborhood: "长宁区新华路街道",
       guidedMode: true,
+      switchPin: "2580",
       role: null,
     },
     reminders: [
@@ -113,7 +114,9 @@ function sampleState() {
         detail: "记得带医保卡和检查单。",
         dueDate: formatDateTime(twoDays),
         createdBy: "李婷",
+        createdAt: now.toISOString(),
         done: false,
+        unread: true,
       },
       {
         id: uid(),
@@ -121,7 +124,9 @@ function sampleState() {
         detail: "晚饭后测一次，写在记录本上。",
         dueDate: formatDateTime(tonight),
         createdBy: "李婷",
+        createdAt: now.toISOString(),
         done: false,
+        unread: true,
       },
     ],
     notices: [
@@ -132,6 +137,7 @@ function sampleState() {
         level: "normal",
         createdBy: "李婷",
         createdAt: now.toISOString(),
+        unread: true,
       },
       {
         id: uid(),
@@ -140,6 +146,7 @@ function sampleState() {
         level: "important",
         createdBy: "李婷",
         createdAt: now.toISOString(),
+        unread: true,
       },
     ],
     health: {
@@ -182,6 +189,8 @@ function mergeState(base, parsed) {
     notices: parsed.notices || base.notices,
   };
 }
+
+normalizeState();
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -321,9 +330,29 @@ function renderBottomNav(role, activeTab) {
 
 function renderElderHome() {
   const nextReminder = sortedReminders().find((item) => !item.takenToday);
+  const unreadCount = unreadAlerts().length;
   return `
     ${pageHeader("首页", "先看今天最重要的事")}
     ${heroPanel(`${greeting()}，${state.profile.elderName}`, nextReminder ? `下一次吃药 ${nextReminder.time}` : "今天暂无吃药提醒")}
+
+    ${unreadCount > 0 ? `
+      <section class="section card unread-card">
+        <div class="row-top">
+          <div>
+            <div class="hero-kicker" style="color: var(--warn);">家人新提醒</div>
+            <div class="section-title" style="font-size: 32px; margin-top: 6px;">未读提醒 · ${unreadCount}</div>
+            <div class="section-subtitle">家人刚发来了新的事项或注意，请尽快查看。</div>
+          </div>
+          ${chip("未读", "warn")}
+        </div>
+        <div class="stack" style="margin-top: 14px;">
+          ${unreadAlerts().slice(0, 2).map(unreadPreviewCard).join("")}
+        </div>
+        <div style="margin-top: 14px;">
+          <button class="button-inline" data-action="mark-unread-read">我知道了</button>
+        </div>
+      </section>
+    ` : ""}
 
     <section class="section metric-grid">
       ${metricCard(pendingReminders().length, "待吃药")}
@@ -489,9 +518,18 @@ function renderElderMe() {
     </section>
 
     <section class="section card stack">
-      ${sectionHeader("设定", "陪伴模式、身份切换、联系客服")}
+      ${sectionHeader("设定", "陪伴模式、密码切换、联系客服")}
       ${toggleRow("陪伴模式", "标题更大，提示更多", state.profile.guidedMode, "toggle-guided")}
-      <button class="button-secondary" data-action="switch-role">切换到家人端</button>
+      <div class="row-card">
+        <div class="row-title">切换到家人端</div>
+        <div class="row-detail">需要输入家人端密码，防止误切换。</div>
+        <div class="split" style="margin-top: 12px;">
+          ${textField("switch-pin-input", "切换密码", "请输入4位密码", "password")}
+          <div style="display:flex; align-items:end;">
+            <button class="button-inline" style="width:100%;" data-action="switch-role-locked">验证切换</button>
+          </div>
+        </div>
+      </div>
       <button class="button-primary" data-action="call-support">联系客服</button>
       <button class="button-secondary" data-action="reset-role">重新选择身份</button>
     </section>
@@ -598,6 +636,13 @@ function renderFamilySettings() {
       <button class="button-secondary" data-action="reset-role">重新选择身份</button>
     </section>
 
+    <section class="section card form-card">
+      ${sectionHeader("家人锁", "老人端切回家人端需要密码")}
+      ${textField("family-pin-input", "切换密码", "默认 2580", "password")}
+      <button class="button-primary" data-action="save-switch-pin">保存密码</button>
+      <div class="row-detail">当前密码：${escapeHtml(maskPin(state.profile.switchPin || "2580"))}</div>
+    </section>
+
     <section class="section card stack">
       ${sectionHeader("分享给朋友", "无需原生安装包")}
       <div class="row-detail">把部署后的网址发给朋友，对方用 Safari 打开后添加到主屏幕即可。</div>
@@ -695,7 +740,7 @@ function taskCard(task, withToggle) {
           <div class="row-detail">${escapeHtml(task.detail)}</div>
           <div class="row-meta">截止 ${escapeHtml(task.dueDate)}</div>
         </div>
-        ${chip(task.done ? "已完成" : "待完成", task.done ? "green" : "gold")}
+        ${chip(task.unread ? "未读" : (task.done ? "已完成" : "待完成"), task.unread ? "warn" : (task.done ? "green" : "gold"))}
       </div>
       <div class="row-foot">来自 ${escapeHtml(task.createdBy)}</div>
       ${withToggle ? `<div style="margin-top: 12px;"><button class="button-inline ${task.done ? "secondary" : ""}" data-toggle-task="${task.id}">${task.done ? "重新打开" : "标记完成"}</button></div>` : ""}
@@ -711,10 +756,19 @@ function noticeCard(item) {
           <div class="row-title">${escapeHtml(item.title)}</div>
           <div class="row-detail">${escapeHtml(item.detail)}</div>
         </div>
-        ${chip(item.level === "important" ? "重点" : "提醒", item.level === "important" ? "warn" : "green")}
+        ${chip(item.unread ? "未读" : (item.level === "important" ? "重点" : "提醒"), item.unread ? "warn" : (item.level === "important" ? "warn" : "green"))}
       </div>
       <div class="row-foot">来自 ${escapeHtml(item.createdBy)}</div>
     </section>
+  `;
+}
+
+function unreadPreviewCard(item) {
+  return `
+    <div class="row-card">
+      <div class="row-title">${escapeHtml(item.title)}</div>
+      <div class="row-detail">${escapeHtml(item.detail)}</div>
+    </div>
   `;
 }
 
@@ -825,6 +879,25 @@ function bindEvents() {
     });
   });
 
+  app.querySelectorAll("[data-action='switch-role-locked']").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = valueOf("switch-pin-input");
+      const pin = state.profile.switchPin || "2580";
+      if (!input) {
+        showBanner("请输入密码", "请输入家人端密码后再切换。", "warning");
+        return;
+      }
+      if (input !== pin) {
+        showBanner("密码不对", "请输入正确的家人端密码。", "warning");
+        return;
+      }
+      state.profile.role = "family";
+      state.ui.elderDetailContactId = null;
+      saveState();
+      showBanner("已进入家人端", "密码验证通过。");
+    });
+  });
+
   app.querySelectorAll("[data-action='reset-role']").forEach((button) => {
     button.addEventListener("click", () => {
       state.profile.role = null;
@@ -888,6 +961,19 @@ function bindEvents() {
     });
   });
 
+  app.querySelectorAll("[data-action='mark-unread-read']").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.tasks.forEach((item) => {
+        item.unread = false;
+      });
+      state.notices.forEach((item) => {
+        item.unread = false;
+      });
+      saveState();
+      showBanner("提醒已读", "新的家人提醒已标记为已读。");
+    });
+  });
+
   const addReminder = app.querySelector("[data-action='add-reminder']");
   if (addReminder) {
     addReminder.addEventListener("click", () => {
@@ -948,7 +1034,9 @@ function bindEvents() {
         detail,
         dueDate: formatDateTimeValue(dueDate),
         createdBy: state.profile.familyName,
+        createdAt: new Date().toISOString(),
         done: false,
+        unread: true,
       });
       saveState();
       showBanner("事项已添加", "老人端首页会同步显示。");
@@ -972,9 +1060,29 @@ function bindEvents() {
         level,
         createdBy: state.profile.familyName,
         createdAt: new Date().toISOString(),
+        unread: true,
       });
       saveState();
       showBanner("注意已添加", "老人端首页会同步显示。");
+    });
+  }
+
+  const savePin = app.querySelector("[data-action='save-switch-pin']");
+  if (savePin) {
+    savePin.addEventListener("click", () => {
+      const pin = valueOf("family-pin-input");
+      if (!pin) {
+        showBanner("请输入密码", "先输入一个新的切换密码。", "warning");
+        return;
+      }
+      if (pin.length < 4) {
+        showBanner("密码太短", "建议至少 4 位。", "warning");
+        return;
+      }
+      state.profile.switchPin = pin;
+      saveState();
+      showBanner("密码已保存", "老人端切回家人端时将需要这个密码。");
+      render();
     });
   }
 }
@@ -993,6 +1101,7 @@ function sortedReminders() {
 
 function sortedTasks() {
   return [...state.tasks].sort((a, b) => {
+    if (a.unread !== b.unread) return Number(b.unread) - Number(a.unread);
     if (a.done !== b.done) return Number(a.done) - Number(b.done);
     return a.dueDate.localeCompare(b.dueDate);
   });
@@ -1004,6 +1113,7 @@ function openTasks() {
 
 function sortedNotices() {
   return [...state.notices].sort((a, b) => {
+    if (a.unread !== b.unread) return Number(b.unread) - Number(a.unread);
     if (a.level !== b.level) return a.level === "important" ? -1 : 1;
     return b.createdAt.localeCompare(a.createdAt);
   });
@@ -1011,6 +1121,18 @@ function sortedNotices() {
 
 function importantNotices() {
   return state.notices.filter((item) => item.level === "important");
+}
+
+function unreadAlerts() {
+  const taskAlerts = state.tasks.filter((item) => item.unread).map((item) => ({
+    title: item.title,
+    detail: item.detail,
+  }));
+  const noticeAlerts = state.notices.filter((item) => item.unread).map((item) => ({
+    title: item.title,
+    detail: item.detail,
+  }));
+  return [...taskAlerts, ...noticeAlerts];
 }
 
 function callPhone(phone) {
@@ -1065,6 +1187,24 @@ function greeting() {
   if (hour < 12) return "早上好";
   if (hour < 18) return "下午好";
   return "晚上好";
+}
+
+function maskPin(pin) {
+  if (!pin) return "****";
+  return "•".repeat(pin.length);
+}
+
+function normalizeState() {
+  state.profile.switchPin = state.profile.switchPin || "2580";
+  state.tasks = state.tasks.map((item) => ({
+    createdAt: item.createdAt || new Date().toISOString(),
+    unread: item.unread === true,
+    ...item,
+  }));
+  state.notices = state.notices.map((item) => ({
+    unread: item.unread === true,
+    ...item,
+  }));
 }
 
 function uid() {

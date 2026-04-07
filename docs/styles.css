@@ -121,6 +121,11 @@ button {
   backdrop-filter: blur(18px);
 }
 
+.unread-card {
+  background: linear-gradient(180deg, rgba(247, 227, 221, 0.96) 0%, rgba(255, 255, 255, 0.96) 100%);
+  border-color: rgba(184, 76, 53, 0.18);
+}
+
 .stack {
   display: grid;
   gap: 12px;
@@ -365,7 +370,7 @@ button {
 }
 
 .nav-icon {
-  font-size: 22px;
+  font-size: 23px;
 }
 
 .nav-label {
