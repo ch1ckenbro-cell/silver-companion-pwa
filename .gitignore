@@ -12,5 +12,6 @@ DerivedData/
 *.xcresult
 *.png
 !/SilverCompanionPWA/assets/icons/*.png
+!/docs/assets/icons/*.png
 *.log
 /SilverCompanionIOS.xcodeproj/project.xcworkspace/xcuserdata/
