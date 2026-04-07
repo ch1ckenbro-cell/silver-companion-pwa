@@ -1,0 +1,16 @@
+.DS_Store
+/.build
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/configuration/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+/build
+/Dist
+*.xcarchive
+*.xcresult
+*.png
+!/SilverCompanionPWA/assets/icons/*.png
+*.log
+/SilverCompanionIOS.xcodeproj/project.xcworkspace/xcuserdata/
